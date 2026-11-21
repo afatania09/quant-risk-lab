@@ -1,5 +1,13 @@
 """Quant Risk Lab: transparent market, credit, liquidity and counterparty risk models."""
 
+from .capital_planning import (
+    CAPITAL_SCENARIOS,
+    CapitalPlanAssumptions,
+    capital_management_actions,
+    capital_planning_report,
+    compare_capital_scenarios,
+    project_capital_plan,
+)
 from .credit import expected_credit_loss, merton_default_probability
 from .credit_portfolio import credit_var_es, migrate_ratings, simulate_credit_losses
 from .cva import bilateral_cva_dva, collateralised_exposure, unilateral_cva
@@ -88,6 +96,8 @@ from .validation import (
 )
 
 __all__ = [
+    "CAPITAL_SCENARIOS",
+    "CapitalPlanAssumptions",
     "PortfolioSimulation",
     "RiskAppetiteLimits",
     "apply_factor_shocks",
@@ -99,10 +109,13 @@ __all__ = [
     "bilateral_cva_dva",
     "build_approved_portfolio",
     "build_run_manifest",
+    "capital_management_actions",
+    "capital_planning_report",
     "challenger_model_comparison",
     "christoffersen_conditional_coverage_test",
     "christoffersen_independence_test",
     "collateralised_exposure",
+    "compare_capital_scenarios",
     "component_parametric_var",
     "concentration_metrics",
     "concentration_report",
@@ -143,6 +156,7 @@ __all__ = [
     "portfolio_risk_appetite",
     "portfolio_volatility",
     "premium_adequacy",
+    "project_capital_plan",
     "reverse_stress_lgd_multiplier",
     "risk_appetite_report",
     "risk_contributions",

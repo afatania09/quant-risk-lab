@@ -9,6 +9,13 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
+from quant_risk.capital_planning import (
+    CapitalPlanAssumptions,
+    capital_management_actions,
+    capital_planning_report,
+    compare_capital_scenarios,
+    project_capital_plan,
+)
 from quant_risk.country_risk import assess_country, country_briefing, latest_country_values
 from quant_risk.export_credit import (
     concentration_report,
@@ -184,6 +191,7 @@ metric_columns[4].metric(
 (
     overview,
     appetite_tab,
+    capital_tab,
     country_tab,
     underwriting_tab,
     pricer_tab,
@@ -202,6 +210,7 @@ metric_columns[4].metric(
     [
         "Portfolio overview",
         "Risk appetite & watch list",
+        "Capital planning",
         "Country risk monitor",
         "Credit underwriting",
         "Product pricer",
@@ -351,6 +360,105 @@ with appetite_tab:
     st.caption(
         "Thresholds are transparent illustrative settings, not official UKEF risk appetite. "
         "Red cases require documented review; Amber cases remain under monthly monitoring."
+    )
+
+with capital_tab:
+    st.subheader("Multi-year loss and capital planning")
+    cap_1, cap_2, cap_3 = st.columns(3)
+    annual_appropriation = cap_1.number_input(
+        "Annual capital appropriation (£m)", min_value=0.0, value=15.0, step=5.0
+    )
+    capital_ratio = cap_2.number_input(
+        "Base required-capital ratio", min_value=0.01, max_value=0.50,
+        value=0.08, step=0.01, format="%.2f"
+    )
+    planning_horizon = cap_3.select_slider(
+        "Planning horizon", options=[5, 7, 10, 12, 15], value=10,
+        format_func=lambda value: f"{value} years"
+    )
+    capital_assumptions = CapitalPlanAssumptions(
+        opening_capital_gbp_m=loss_capacity,
+        annual_appropriation_gbp_m=annual_appropriation,
+        capital_ratio=capital_ratio,
+        horizon_years=planning_horizon,
+    )
+    capital_comparison = compare_capital_scenarios(portfolio, capital_assumptions)
+    capital_actions = capital_management_actions(capital_comparison)
+    selected_capital_scenario = st.segmented_control(
+        "Projection scenario",
+        ["Benign", "Base", "Downside", "Severe"],
+        default="Base",
+    )
+    selected_capital_plan = project_capital_plan(
+        portfolio, selected_capital_scenario, capital_assumptions
+    )
+    selected_summary = capital_comparison.loc[
+        capital_comparison["scenario"].eq(selected_capital_scenario)
+    ].iloc[0]
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Scenario status", selected_summary["status"])
+    c2.metric("Minimum headroom", f"£{selected_summary['minimum_headroom_gbp_m']:,.1f}m")
+    c3.metric("End capital", f"£{selected_summary['end_capital_gbp_m']:,.1f}m")
+    c4.metric("Cumulative claims", f"£{selected_summary['cumulative_claims_gbp_m']:,.1f}m")
+
+    capital_fig = go.Figure()
+    capital_fig.add_trace(
+        go.Scatter(
+            x=selected_capital_plan["year"],
+            y=selected_capital_plan["closing_capital_gbp_m"],
+            name="Closing capital",
+            mode="lines+markers",
+            line={"color": "#70e1c1", "width": 3},
+        )
+    )
+    capital_fig.add_trace(
+        go.Scatter(
+            x=selected_capital_plan["year"],
+            y=selected_capital_plan["required_capital_gbp_m"],
+            name="Required capital",
+            mode="lines+markers",
+            line={"color": "#ffb86b", "width": 3},
+        )
+    )
+    capital_fig.update_layout(
+        template=plot_template,
+        height=430,
+        xaxis_title="Planning year",
+        yaxis_title="Capital (£m)",
+        hovermode="x unified",
+    )
+    st.plotly_chart(capital_fig, width="stretch")
+
+    st.markdown("#### Scenario resilience comparison")
+    st.dataframe(
+        capital_comparison.style.format(
+            {
+                "end_capital_gbp_m": "£{:,.1f}m",
+                "minimum_headroom_gbp_m": "£{:,.1f}m",
+                "minimum_coverage_ratio": "{:.2f}x",
+                "cumulative_claims_gbp_m": "£{:,.1f}m",
+                "present_value_surplus_gbp_m": "£{:,.1f}m",
+            },
+            na_rep="No breach",
+        ),
+        width="stretch",
+        hide_index=True,
+    )
+    st.markdown("#### Pre-agreed management actions")
+    st.dataframe(capital_actions, width="stretch", hide_index=True)
+    capital_report = capital_planning_report(
+        capital_comparison, capital_actions, capital_assumptions
+    )
+    st.download_button(
+        "Download capital planning report",
+        data=capital_report,
+        file_name="multi_year_capital_planning_report.md",
+        mime="text/markdown",
+        width="stretch",
+    )
+    st.caption(
+        "The balance-sheet projection is an illustrative management-planning tool, not an "
+        "official capital requirement, fiscal forecast or UKEF methodology."
     )
 
 with country_tab:
