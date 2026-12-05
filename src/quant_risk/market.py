@@ -6,6 +6,8 @@ import numpy as np
 import pandas as pd
 from scipy.stats import norm
 
+from .liquidity_horizon_es import empirical_es
+
 
 def _portfolio_pnl(returns: pd.DataFrame, positions: np.ndarray) -> np.ndarray:
     returns = pd.DataFrame(returns).dropna()
@@ -23,7 +25,7 @@ def historical_var_es(
     """Historical VaR and Expected Shortfall from observed portfolio P&L."""
     pnl = _portfolio_pnl(returns, positions)
     cutoff = np.quantile(pnl, 1.0 - confidence)
-    return float(max(0.0, -cutoff)), float(max(0.0, -pnl[pnl <= cutoff].mean()))
+    return float(max(0.0, -cutoff)), float(max(0.0, empirical_es(-pnl, confidence)))
 
 
 def parametric_var_es(
@@ -55,14 +57,16 @@ def monte_carlo_var_es(
     )
     pnl = simulated @ np.asarray(positions, dtype=float)
     cutoff = np.quantile(pnl, 1.0 - confidence)
-    return float(max(0.0, -cutoff)), float(max(0.0, -pnl[pnl <= cutoff].mean()))
+    return float(max(0.0, -cutoff)), float(max(0.0, empirical_es(-pnl, confidence)))
 
 
 def backtest_var(actual_pnl: np.ndarray, var_forecasts: np.ndarray) -> dict[str, float]:
-    """Count VaR breaches and calculate Kupiec's unconditional-coverage statistic."""
+    """Count VaR breaches; use validation.kupiec_test for coverage inference."""
     pnl = np.asarray(actual_pnl, dtype=float)
     forecasts = np.asarray(var_forecasts, dtype=float)
-    if pnl.shape != forecasts.shape:
+    if (pnl.ndim != 1 or not pnl.size or pnl.shape != forecasts.shape
+            or not np.all(np.isfinite(pnl)) or not np.all(np.isfinite(forecasts))
+            or np.any(forecasts < 0)):
         raise ValueError("actual_pnl and var_forecasts must have equal shape")
     breaches = pnl < -forecasts
     n, x = pnl.size, int(breaches.sum())
@@ -82,7 +86,7 @@ def rolling_historical_var(
         index=pd.DataFrame(returns).dropna().index,
         name="pnl",
     )
-    return -pnl.rolling(window).quantile(1.0 - confidence).shift(1)
+    return (-pnl.rolling(window).quantile(1.0 - confidence).shift(1)).clip(lower=0)
 
 
 def filtered_historical_var_es(
@@ -99,9 +103,10 @@ def filtered_historical_var_es(
         variance[index] = decay * variance[index - 1] + (1.0 - decay) * pnl[index - 1] ** 2
     volatility = np.sqrt(np.maximum(variance, np.finfo(float).eps))
     standardized = pnl / volatility
-    scenarios = standardized * volatility[-1]
+    next_variance = decay * variance[-1] + (1.0 - decay) * pnl[-1] ** 2
+    scenarios = standardized * np.sqrt(max(next_variance, np.finfo(float).eps))
     cutoff = np.quantile(scenarios, 1.0 - confidence)
-    return float(max(0.0, -cutoff)), float(max(0.0, -scenarios[scenarios <= cutoff].mean()))
+    return float(max(0.0, -cutoff)), float(max(0.0, empirical_es(-scenarios, confidence)))
 
 
 def component_parametric_var(
