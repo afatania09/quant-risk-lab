@@ -1,6 +1,8 @@
 import numpy as np
 import pytest
+
 from quant_risk.liquidity_horizon_es import empirical_es, liquidity_horizon_es
+
 
 def test_fractional_tail():
     assert empirical_es([0,1,2,3],0.625)==pytest.approx((3+0.5*2)/1.5)
