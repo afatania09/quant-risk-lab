@@ -1,6 +1,7 @@
 """Research-only liquidity horizon ES; not a regulatory capital calculator."""
 import numpy as np
 
+
 def empirical_es(losses, confidence=0.975):
     """Average worst tail mass, including fractional boundary observation."""
     x=np.asarray(losses,dtype=float)
