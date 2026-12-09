@@ -36,3 +36,20 @@ def liquidity_horizon_es(base_losses, horizons, confidence=0.975):
         components[int(horizon)]=es*np.sqrt((horizon-prev)/10)
         prev=horizon
     return float(np.linalg.norm(list(components.values()))),components
+
+
+def stress_scaled_es(current_full, current_reduced, stressed_reduced, confidence=0.975):
+    """Research proxy: full current ES times floored reduced-set stress ratio.
+
+    Each argument is a (loss matrix, horizons) tuple. Reduced sets must use
+    identical horizon assignments; caller is responsible for factor identity.
+    """
+    if not np.array_equal(current_reduced[1], stressed_reduced[1]):
+        raise ValueError("Reduced risk factor horizons must match")
+    full = liquidity_horizon_es(*current_full, confidence=confidence)[0]
+    reduced = liquidity_horizon_es(*current_reduced, confidence=confidence)[0]
+    stressed = liquidity_horizon_es(*stressed_reduced, confidence=confidence)[0]
+    if reduced <= 0:
+        raise ValueError("Current reduced ES must be positive")
+    ratio = max(1.0, stressed / reduced)
+    return full * ratio, ratio
