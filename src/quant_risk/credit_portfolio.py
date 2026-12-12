@@ -37,6 +37,11 @@ def simulate_credit_losses(
     ead_vector = np.asarray(exposures, dtype=float)
     if not (pd_vector.shape == lgd_vector.shape == ead_vector.shape):
         raise ValueError("PD, LGD and exposure vectors must have equal shape")
+    if (pd_vector.ndim != 1 or not pd_vector.size
+            or not all(np.all(np.isfinite(v)) for v in (pd_vector, lgd_vector, ead_vector))):
+        raise ValueError("Require nonempty finite one-dimensional credit inputs")
+    if not isinstance(simulations, (int, np.integer)) or simulations <= 0:
+        raise ValueError("simulations must be a positive integer")
     if np.any((pd_vector <= 0) | (pd_vector >= 1)):
         raise ValueError("default probabilities must be in (0, 1)")
     if np.any((lgd_vector < 0) | (lgd_vector > 1)) or np.any(ead_vector < 0):
