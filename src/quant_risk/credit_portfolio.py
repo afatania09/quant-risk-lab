@@ -6,6 +6,8 @@ import numpy as np
 import pandas as pd
 from scipy.stats import norm
 
+from quant_risk.liquidity_horizon_es import empirical_es
+
 
 def migrate_ratings(
     current_ratings: list[str],
@@ -64,7 +66,9 @@ def credit_var_es(
 ) -> tuple[float, float, float]:
     """Expected loss, unexpected-loss VaR and tail Expected Shortfall."""
     values = np.asarray(losses, dtype=float)
+    if (values.ndim != 1 or not values.size or not np.all(np.isfinite(values))
+            or np.any(values < 0) or not 0 < confidence < 1):
+        raise ValueError("Require finite nonnegative losses and confidence in (0, 1)")
     expected = float(values.mean())
     quantile = float(np.quantile(values, confidence))
-    tail = values[values >= quantile]
-    return expected, max(0.0, quantile - expected), float(tail.mean())
+    return expected, max(0.0, quantile - expected), empirical_es(values, confidence)
