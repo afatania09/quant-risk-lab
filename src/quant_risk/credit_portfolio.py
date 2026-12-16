@@ -72,3 +72,27 @@ def credit_var_es(
     expected = float(values.mean())
     quantile = float(np.quantile(values, confidence))
     return expected, max(0.0, quantile - expected), empirical_es(values, confidence)
+
+
+def independent_loss_moments(default_probabilities, lgds, exposures):
+    """Exact mean and variance of one-period independent Bernoulli losses.
+
+    Fixed LGD/EAD, no migration or dependence. Mean also holds for correlated
+    defaults with unchanged marginal PDs; variance does not.
+    """
+    pd_vector, lgd, ead = (
+        np.asarray(v, dtype=float) for v in (default_probabilities, lgds, exposures)
+    )
+    if (pd_vector.ndim != 1 or not pd_vector.size
+            or pd_vector.shape != lgd.shape or pd_vector.shape != ead.shape
+            or not all(np.all(np.isfinite(v)) for v in (pd_vector, lgd, ead))):
+        raise ValueError("Require matching nonempty finite vectors")
+    if (np.any((pd_vector < 0) | (pd_vector > 1))
+            or np.any((lgd < 0) | (lgd > 1)) or np.any(ead < 0)):
+        raise ValueError("Invalid PD, LGD or exposure")
+    severity = lgd * ead
+    mean = float(np.sum(pd_vector * severity))
+    variance = float(np.sum(pd_vector * (1 - pd_vector) * severity**2))
+    if not np.isfinite(mean) or not np.isfinite(variance):
+        raise ValueError("Nonfinite loss moments")
+    return mean, variance
